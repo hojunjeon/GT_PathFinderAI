@@ -1,0 +1,41 @@
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Django/runtime artifacts
+*.sqlite3
+*.sqlite
+db.sqlite3
+media/
+staticfiles/
+
+# Node/Vite
+node_modules/
+dist/
+.vite/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+.context/
+.obsidian/

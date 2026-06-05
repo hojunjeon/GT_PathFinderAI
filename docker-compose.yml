@@ -1,0 +1,67 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pathfinder}
+      POSTGRES_USER: ${POSTGRES_USER:-pathfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pathfinder}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pathfinder} -d ${POSTGRES_DB:-pathfinder}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+
+  ai:
+    build: ./backend/ai_service
+    environment:
+      GMS_KEY: ${GMS_KEY}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-ai-service-token}
+      TEXT_MODEL: ${TEXT_MODEL:-gpt-5-nano}
+      ENABLE_IMAGE_GENERATION: ${ENABLE_IMAGE_GENERATION:-false}
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+
+  django:
+    build: ./backend/django_api
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://pathfinder:pathfinder@db:5432/pathfinder}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-change-me}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      ENABLE_DJANGO_ADMIN: ${ENABLE_DJANGO_ADMIN:-true}
+      DJANGO_SUPERUSER_USERNAME: ${DJANGO_SUPERUSER_USERNAME:-admin}
+      DJANGO_SUPERUSER_EMAIL: ${DJANGO_SUPERUSER_EMAIL:-admin@pathfinder.local}
+      DJANGO_SUPERUSER_PASSWORD: ${DJANGO_SUPERUSER_PASSWORD:?Set DJANGO_SUPERUSER_PASSWORD in .env before starting the stack}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,django}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      DJANGO_FRONTEND_URL: ${DJANGO_FRONTEND_URL:-http://localhost:5173}
+      FASTAPI_BASE_URL: ${FASTAPI_BASE_URL:-http://ai:8001}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-ai-service-token}
+      CACHE_URL: ${CACHE_URL:-redis://redis:6379/1}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      ai:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    command: sh -c "python manage.py migrate && python manage.py bootstrap_admin_user && python manage.py runserver 0.0.0.0:8080"
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    depends_on:
+      - django
+    ports:
+      - "5173:5173"
+    command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  pgdata:
